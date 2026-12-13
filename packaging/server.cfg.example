@@ -33,6 +33,10 @@
 # ---------------------------------------------------------------- Gameplay
 # World on each client: empty (default, players only + empty map sphere) or local (the game's own NPCs/traffic).
 #set vimp_world_mode "empty"
+# VI:MP's own HUD on each client: 1 (default) or 0. 0 hides the name tags, the player list, the notices, the
+# chat, the connection badge and the voice HUD, for a server that draws its own interface with resources.
+# The join screen, the "connection lost" box and the settings menu (F2) stay. Always sent to the clients.
+#set vimp_default_ui 1
 # Who may hurt whom: on, opt-in, teams or off. Default: on.
 #   on = everyone can shoot everyone; opt-in = only players who typed /pvp;
 #   teams = /team N groups players and friendly fire is off; off = nobody gets hurt.

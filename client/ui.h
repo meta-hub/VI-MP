@@ -11,6 +11,9 @@
 //   a player came into our range ("is near") or went out of it ("left"): a player 300 m away "left" while still in
 //   the server. The server's own chat lines already say who joins and who leaves.
 //
+// A server can hide all of these (and the voice HUD, voice_ui.h) with `set vimp_default_ui 0` in its server.cfg,
+// to draw its own interface with resources: see "the server's HUD switch" below.
+//
 // This file turns the game's players into plain views; ui_kit.h draws them (the look, the typeface, the
 // colours), and ui_preview.cpp draws the same views without the game.
 //
@@ -42,6 +45,33 @@ void load() {
     if (fnum >= 1 && fnum <= 24) s.listKey = VK_F1 + fnum - 1;
     logf("ui: list %d (key F%d), tag range %.0f m, tag lead %.0f ms, notices %d, scale %.2f", (int)s.list,
          s.listKey - VK_F1 + 1, s.tagRange, s.leadMs, (int)s.notices, s.scale);
+}
+
+// ---- the server's HUD switch ------------------------------------------------------------------------
+// vimp_default_ui (server.cfg; the server always replicates it, so `set` is enough): 0 (or false, off, no) hides
+// VI:MP's own HUD for everyone on that server: name tags (players' and drops'), the player list, notices, the
+// chat (its lines and the key that opens it), the connection badge and the voice HUD. A server sets it to draw
+// its own interface with resources. Left as they are: the join screen, the "connection lost" box, the settings
+// menu (F2) and the debug panel. Unset, or any other value: shown, as players set them in vimp.ini. Read once a
+// second; the convars are cleared when we leave a server, so the next one starts with the HUD shown.
+bool g_defaultUi = true;
+uint64_t g_defaultUiReadAt = 0;
+
+bool defaultUiValue(std::string v) {
+    for (char& c : v) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    v.erase(0, v.find_first_not_of(" \t"));
+    v.erase(v.find_last_not_of(" \t") + 1);
+    return !(v == "0" || v == "false" || v == "off" || v == "no");
+}
+
+void readDefaultUi(uint64_t now) {
+    if (now < g_defaultUiReadAt) return;
+    g_defaultUiReadAt = now + 1000;
+    bool on = defaultUiValue(scripts::serverConvar("vimp_default_ui"));
+    if (on != g_defaultUi) {
+        logf("ui: VI:MP's own HUD %s (server's vimp_default_ui)", on ? "shown" : "hidden");
+        g_defaultUi = on;
+    }
 }
 
 // ---- the game window and text width ---------------------------------------------------------------
@@ -704,7 +734,7 @@ void onKey(DWORD key, WORD, BYTE scan, BOOL, BOOL, BOOL wasDown, BOOL isUp) {
         if (g_chatClosingKey && key == g_chatClosingKey) { g_chatClosingKey = 0; g_chatHoldFrames = 6; }
         return;
     }
-    if (!g_chatOn || g_menuOpen) return;
+    if (!g_chatOn || !g_defaultUi || g_menuOpen) return;
     if (!g_typing) {
         // Only once in the world and joined, and only on a fresh press (not the key repeating), and not the
         // Enter that just sent a line (still held).
@@ -931,7 +961,7 @@ void onChat(const std::vector<uint8_t>& b) {
     std::string name, line;
     if (!str(at, name) || !str(at, line)) return;
     logf("chat: %s%s%s", name.empty() ? "(server)" : name.c_str(), ": ", line.c_str());
-    if (!g_chatOn) return;
+    if (!g_chatOn || !g_defaultUi) return;
     kit::chatLine(from ? name : "", line, from == static_cast<uint16_t>(g_myId) ? kit::kSun : kit::nameColour(from));
 }
 
@@ -941,6 +971,7 @@ int draw(Ped me, bool meValid, uint64_t now) {
     static bool loaded = false;
     if (!loaded) { load(); chatLoad(); loaded = true; }
     g_now = now;
+    readDefaultUi(now);
     lookAtWindow(now);
     if (!kit::g_log) kit::g_log = [](const char* m) { logf("%s", m); };
     kit::begin(g_w, g_h, s.scale, now);
@@ -986,17 +1017,19 @@ int draw(Ped me, bool meValid, uint64_t now) {
         for (auto& o : order) still = still || o.second == it->first;
         it = still ? std::next(it) : g_heads.erase(it);
     }
-    if ((g_cfg.tags || g_extraTags) && meValid) {
+    if ((g_cfg.tags || g_extraTags) && meValid && g_defaultUi) {
         Cam cam = frameCamera();
         if (g_extraTags) g_extraTags(mePos, cam, now);  // under the player tags
         if (g_cfg.tags)
             for (auto& [d2, id] : order) tag(id, g_remotes[id], mePos, cam, now);
     }
 
-    playerList(rows, meValid);
-    kit::notices();
+    if (g_defaultUi) {
+        playerList(rows, meValid);
+        kit::notices();
+    }
     if (g_typing) {
-        if (!g_chatOn) g_typing = false;
+        if (!g_chatOn || !g_defaultUi) g_typing = false;
         // Closed when we leave the server or the world; the game gets no keys while it is open.
         if (g_myId < 0 || !meValid) g_typing = false;
         else blockGameInput(VH_BLOCK_KEYBOARD);
@@ -1011,11 +1044,11 @@ int draw(Ped me, bool meValid, uint64_t now) {
         if (!g_chatClosingKey && g_chatHoldFrames > 0) --g_chatHoldFrames;
     }
     static bool fontWarm = false;  // chat_font_warm: the chat's face loaded as we join (kit::plainWarm)
-    if (!fontWarm && g_cfg.chatFontWarm && g_chatOn && g_myId >= 0) {
+    if (!fontWarm && g_cfg.chatFontWarm && g_chatOn && g_defaultUi && g_myId >= 0) {
         fontWarm = true;
         logf("ui: chat font loaded ahead in %llu ms (chat_font_warm=0: at the first line)", (unsigned long long)kit::plainWarm());
     }
-    drawChat(now);
+    if (g_defaultUi) drawChat(now);  // vimp_default_ui 0: no chat
     countFrame(now);
     if (g_fpsShown) kit::fpsBadge(g_fps);
     // The server went quiet (netlost.h): the countdown, then "disconnected" for 10 s.
@@ -1030,7 +1063,7 @@ int draw(Ped me, bool meValid, uint64_t now) {
         kit::lostBox(lv);
     }
     if (joinScreenOpen(me, meValid, now)) drawJoinScreen(me, meValid, now);
-    else badge(now);
+    else if (g_defaultUi) badge(now);
     return shown;
 }
 

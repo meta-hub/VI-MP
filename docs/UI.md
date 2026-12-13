@@ -54,6 +54,27 @@ A `VIMP_*` variable still wins at start, but a later change to the file is appli
 A full health bar is the highest health seen (ours or anyone's), because a character's maximum cannot be read
 without a native that is not tested yet.
 
+## Turning it off from the server (`vimp_default_ui`)
+
+A server that draws its own interface with resources (its own chat, name tags, scoreboard) puts this in its
+`server.cfg`:
+
+```
+set vimp_default_ui 0
+```
+
+Every player on that server then gets none of VI:MP's own HUD: no name tags (players' and weapon drops'), player
+list, notices, chat (no lines, and the chat key does nothing), connection badge or voice HUD. The join screen, the
+"connection lost" box, the settings menu (F2) and the debug panel (F11) stay. `0`, `false`, `off` and `no` hide it;
+anything else, or no value, shows it as each player set it in `vimp.ini`.
+
+The server always replicates `vimp_default_ui`, so `set` is enough (`setr` works too), and a resource may change it
+while the server runs with `SetConvar('vimp_default_ui', '0')`: the games apply it within a second. Client scripts
+read it with `GetConvar('vimp_default_ui', '1')`. Chat lines still reach the server's `chatMessage` handlers and
+`vimp.log`; a resource that wants its own chat listens to them. On leaving the server the HUD comes back.
+
+Code: `ui.h` ("the server's HUD switch"), `voice_ui.h`; on the server `ALWAYS_REPLICATED` in `server/src/script.rs`.
+
 ## Options (`vimp.ini` or `VIMP_*`)
 
 | Key | Default | What it does |

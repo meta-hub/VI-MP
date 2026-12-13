@@ -12,7 +12,7 @@ use vimp_proto::{DEFAULT_PORT, MAX_RANGE, MAX_TICK_HZ, MIN_RANGE, MIN_TICK_HZ, V
 use vimp_server::resources::{self, ServerCfg};
 use vimp_proto::blob;
 use vimp_server::manager::{self, Manager};
-use vimp_server::script::{Out, Runtime};
+use vimp_server::script::{Out, Runtime, ALWAYS_REPLICATED};
 use vimp_server::bans::Bans;
 use vimp_server::{admin, entities, ClientResource, Config, Core, ScriptIn};
 
@@ -36,7 +36,7 @@ fn usage() -> ! {
          --name: what the server list shows. --spawn: where freeroam players start.
          --password: players must give it to join (the server list shows the server as locked).
          --cfg: a FiveM-style server.cfg (ensure/start, set/setr/sets, exec, sv_hostname, sv_maxclients,
-         sv_password, endpoint_add_udp, and VI:MP's vimp_spawn, vimp_pvp, vimp_pvp_commands, vimp_chat_tp, vimp_jacking, vimp_weapon_drops, vimp_relay, vimp_relay_batch_ms, vimp_recv_batch, vimp_min_client_version, vimp_death_messages, vimp_client_logs, vimp_server_log, vimp_npc_sync, vimp_npc_max, vimp_npc_damage and vimp_resources); resources come from
+         sv_password, endpoint_add_udp, and VI:MP's vimp_spawn, vimp_pvp, vimp_pvp_commands, vimp_chat_tp, vimp_jacking, vimp_weapon_drops, vimp_relay, vimp_relay_batch_ms, vimp_recv_batch, vimp_min_client_version, vimp_death_messages, vimp_client_logs, vimp_server_log, vimp_npc_sync, vimp_npc_max, vimp_npc_damage, vimp_default_ui and vimp_resources); resources come from
          --resources, else vimp_resources, else the resources folder next to it. Flags win over the cfg.
          Public list: off by default; set sv_master 1 in the cfg to send a heartbeat to the masterlist
          (sv_masterUrl changes where to).
@@ -358,6 +358,12 @@ fn load_resources(o: &Opts, core: &mut Core, public: &mut Vec<(String, String)>)
         let (po, ew) = entities::world_mode_convars(&mode.0);
         loaded.convars.insert("players_only".into(), (po.into(), true));
         loaded.convars.insert("empty_world".into(), (ew.into(), true));
+    }
+    // vimp_default_ui (and any other ALWAYS_REPLICATED): the clients read it, so a plain `set` reaches them too.
+    for name in ALWAYS_REPLICATED {
+        if let Some(v) = loaded.convars.get_mut(*name) {
+            v.1 = true;
+        }
     }
     // With scripts running, a new player waits for their playerConnecting, and a hit for weaponDamageEvent.
     core.ask_before_joining(true);

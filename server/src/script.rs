@@ -64,6 +64,10 @@ pub enum Out {
 /// The console commands that start and stop resources (FXServer's), allowed by `command.<verb>`.
 pub const RESOURCE_COMMANDS: &[&str] = &["start", "stop", "restart", "ensure", "refresh"];
 
+/// Convars every client must see whether they were set with `set`, `setr` or `SetConvar`: VI:MP's own client
+/// reads them. `vimp_default_ui 0` hides its built-in HUD (tags, player list, notices, chat, badge; docs/UI.md).
+pub const ALWAYS_REPLICATED: &[&str] = &["vimp_default_ui"];
+
 #[derive(Default, Clone)]
 pub struct PlayerInfo {
     pub name: String,
@@ -551,6 +555,7 @@ impl Runtime {
         t.set(
             "set_convar",
             lua.create_function(move |_, (name, value, rep): (String, String, bool)| {
+                let rep = rep || ALWAYS_REPLICATED.contains(&name.as_str());
                 {
                     let mut h = h.lock().unwrap();
                     h.convars.insert(name.clone(), (value.clone(), rep));
@@ -1360,6 +1365,26 @@ mod tests {
         assert_eq!(db.kvp_get("bank", "jackpot").as_deref(), Some("777"));
         assert!(matches!(db.query("SELECT money FROM users WHERE id = 1", &Default::default()).unwrap(),
             db::Outcome::Rows(r) if r[0][0].1 == db::Cell::Int(150)));
+    }
+
+    #[test]
+    fn vimp_default_ui_reaches_the_clients_even_with_plain_set_convar() {
+        let root = tmp("defaultui");
+        let r = res(
+            &root,
+            "hud",
+            &[
+                ("fxmanifest.lua", "fx_version 'cerulean'\nserver_script 's.lua'\n"),
+                ("s.lua", "SetConvar('vimp_default_ui', '0')\nSetConvar('my_private', 'x')\n"),
+            ],
+        );
+        let mut rt = Runtime::new(HashMap::new());
+        rt.start(&r).unwrap();
+        let out = rt.take_out();
+        let sent: Vec<&str> = out.iter().filter_map(|o| if let Out::Convar { name, .. } = o { Some(name.as_str()) } else { None }).collect();
+        assert_eq!(sent, vec!["vimp_default_ui"]);
+        assert_eq!(rt.replicated_convars(), vec![("vimp_default_ui".to_string(), "0".to_string())]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

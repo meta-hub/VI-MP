@@ -647,7 +647,7 @@ fn host_cfg_from(msg: &str, base: HostCfg) -> (HostCfg, Vec<String>) {
             None => (l.trim().to_string(), String::new()),
         })
         .collect();
-    for e in c.check() {
+    for e in c.check(&host_cfg_path()) {
         if !bad.contains(&e) {
             bad.push(e);
         }

@@ -96,8 +96,8 @@ impl HostCfg {
         c
     }
 
-    /// The problems that would stop it from being saved, for the screen.
-    pub fn check(&self) -> Vec<String> {
+    /// The problems that would stop it from being saved as `cfg`, for the screen.
+    pub fn check(&self, cfg: &Path) -> Vec<String> {
         let mut bad = Vec::new();
         if self.name.trim().is_empty() {
             bad.push("Server name: it needs one".to_string());
@@ -123,8 +123,8 @@ impl HostCfg {
         if !(MIN_RANGE as u32..=MAX_RANGE as u32).contains(&self.range) {
             bad.push(format!("Range: {MIN_RANGE} to {MAX_RANGE} m"));
         }
-        if !self.resources.trim().is_empty() && !Path::new(self.resources.trim()).is_dir() {
-            bad.push(format!("Resources folder: {} does not exist", self.resources.trim()));
+        if !self.resources.trim().is_empty() && !self.resources_dir(cfg).is_dir() {
+            bad.push(format!("Resources folder: {} does not exist", self.resources_dir(cfg).display()));
         }
         for r in &self.ensure {
             if !is_word(r) {
@@ -183,11 +183,13 @@ impl HostCfg {
         o
     }
 
-    /// The resources folder the server will use.
+    /// The resources folder the server will use: a relative one is taken from the cfg's folder, as
+    /// vimp-server takes it (an absolute one stays as it is).
     pub fn resources_dir(&self, cfg: &Path) -> PathBuf {
+        let dir = cfg.parent().unwrap_or(Path::new("."));
         match self.resources.trim() {
-            "" => cfg.parent().unwrap_or(Path::new(".")).join("resources"),
-            r => PathBuf::from(r),
+            "" => dir.join("resources"),
+            r => dir.join(r),
         }
     }
 }
@@ -305,11 +307,11 @@ mod tests {
         c.ensure = vec!["two words".into()];
         c.tick_hz = 5;
         c.range = 5000;
-        let bad = c.check().join("; ");
+        let bad = c.check(Path::new("server.cfg")).join("; ");
         for w in ["Server name", "Port", "Max players", "Spawn", "two words", "Tick rate", "Range"] {
             assert!(bad.contains(w), "{bad}");
         }
-        assert!(HostCfg::new("ok").check().is_empty());
+        assert!(HostCfg::new("ok").check(Path::new("server.cfg")).is_empty());
         assert_eq!(spawn("1, 2.5, -3"), Some([1.0, 2.5, -3.0, 0.0]));
     }
 
@@ -322,6 +324,25 @@ mod tests {
             std::fs::write(root.join(p).join(f), "").unwrap();
         }
         assert_eq!(available(&root), vec!["chat", "old", "pma-voice"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_relative_resources_folder_is_beside_the_cfg() {
+        let root = std::env::temp_dir().join(format!("vimp-hostcfg-rel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("server").join("myres")).unwrap();
+        let cfg = root.join("server").join("server.cfg");
+        let mut c = HostCfg::new("ok");
+        assert_eq!(c.resources_dir(&cfg), root.join("server").join("resources"));
+        c.resources = "myres".into();
+        assert_eq!(c.resources_dir(&cfg), root.join("server").join("myres"));
+        assert!(c.check(&cfg).is_empty(), "{:?}", c.check(&cfg));
+        c.resources = "missing".into();
+        assert!(c.check(&cfg).join("; ").contains("Resources folder"));
+        let abs = root.join("elsewhere");
+        c.resources = abs.to_string_lossy().into_owned();
+        assert_eq!(c.resources_dir(&cfg), abs);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

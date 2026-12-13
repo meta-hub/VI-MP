@@ -278,7 +278,14 @@ fn config() -> (String, Config, Opts) {
                     Some(v) => log(&format!("server.cfg: sv_master {v} is not 0 or 1: not publishing")),
                 }
                 if o.resources.is_none() {
-                    o.resources = cfg.var("vimp_resources").filter(|r| !r.trim().is_empty()).map(str::to_string);
+                    // A relative vimp_resources is taken from the cfg's folder (as vimp.db, bans.json and the logs
+                    // are), not from wherever the server was started; a --resources flag stays as given.
+                    let dir = std::path::Path::new(p).parent().unwrap_or(std::path::Path::new("."));
+                    o.resources = cfg
+                        .var("vimp_resources")
+                        .map(str::trim)
+                        .filter(|r| !r.is_empty())
+                        .map(|r| dir.join(r).to_string_lossy().into_owned());
                 }
                 o.cfg = Some(cfg);
             }

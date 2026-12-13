@@ -96,7 +96,8 @@
 #set vimp_min_client_version "server"
 
 # ---------------------------------------------------------------- Resources
-# Folder with the resources. Default: the "resources" folder next to this file.
+# Folder with the resources. Default: the "resources" folder next to this file. A relative path is taken
+# from this file's folder, wherever the server is started from.
 #set vimp_resources "resources"
 # 1 restarts a started resource when its files change. For development; leave off in production.
 #set vimp_autoreload 0

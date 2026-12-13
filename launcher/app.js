@@ -223,6 +223,12 @@
     // Up to 10 names (two columns of five); the ping only when the server gives one.
     const shown = who.slice(0, 10);
     const more = Math.max(s.players || 0, who.length) - shown.length;
+    // The panel is drawn again with every list (each few seconds, and as each server answers): keep what is being
+    // typed in the password, its focus and its cursor, for the same server. Another server starts empty.
+    const pwOld = $('#join-pw');
+    if (pwOld) st.pwKeep = { id: d.dataset.sel, v: pwOld.value, focus: document.activeElement === pwOld, a: pwOld.selectionStart, b: pwOld.selectionEnd };
+    if (st.pwKeep && st.pwKeep.id !== s.id) st.pwKeep = null;
+    d.dataset.sel = s.id;
     d.innerHTML = `
       <div class="photo" style="${s.photo ? `background-image:url('${esc(s.photo)}')` : ''}"><div class="over"><div class="mode">${esc([m[0], s.language].filter(Boolean).join(' · '))}</div><h2>${esc(s.name)}</h2></div></div>
       <div class="stripe"><i></i><i></i><i></i></div>
@@ -245,6 +251,11 @@
         ${st.view === 'recent' && s.recent ? '<div class="btn2 rm" id="rm-one" title="Take it out of Recent">Forget</div>'
           : s.manual ? '<div class="btn2 rm" id="rm-one" title="Remove it from Added, for good">Remove</div>' : ''}
       </div>`;
+    const pw = $('#join-pw');
+    if (pw && st.pwKeep) {
+      pw.value = st.pwKeep.v;
+      if (st.pwKeep.focus) { pw.focus(); pw.setSelectionRange(st.pwKeep.a, st.pwKeep.b); }
+    }
   }
 
   // ---- settings ----
